@@ -4,10 +4,123 @@ const form = document.getElementById('settings-form');
 const statusMessage = document.getElementById('status-message');
 const testButton = document.getElementById('test-connection');
 const themeToggle = document.getElementById('theme-toggle');
+const langToggle = document.getElementById('lang-toggle');
 
 const baseUrlInput = document.getElementById('base-url');
 const apiKeyInput = document.getElementById('api-key');
 const modelInput = document.getElementById('model');
+
+// Localization
+let currentLang = 'en';
+
+async function loadLanguage() {
+  try {
+    const { language } = await chrome.storage.sync.get('language');
+    currentLang = language || 'en';
+    updateLanguageUI();
+    applyTranslations();
+  } catch (error) {
+    console.error('Error loading language:', error);
+  }
+}
+
+async function toggleLanguage() {
+  currentLang = currentLang === 'en' ? 'zh' : 'en';
+  updateLanguageUI();
+  applyTranslations();
+
+  try {
+    await chrome.storage.sync.set({ language: currentLang });
+  } catch (error) {
+    console.error('Error saving language:', error);
+  }
+}
+
+function updateLanguageUI() {
+  const isEn = currentLang === 'en';
+  langToggle.querySelector('.lang-en').style.display = isEn ? 'inline' : 'none';
+  langToggle.querySelector('.lang-zh').style.display = isEn ? 'none' : 'inline';
+}
+
+function applyTranslations() {
+  const t = window.translations[currentLang];
+  if (!t) return;
+
+  // Header
+  document.querySelector('.header h2').textContent = t.settingsTitle;
+  document.querySelector('.header .subtitle').textContent = t.subtitle;
+
+  // Tabs
+  document.querySelector('[data-tab="settings"]').textContent = t.tabAI;
+  document.querySelector('[data-tab="history"]').textContent = t.tabHistory;
+  document.querySelector('[data-tab="advanced"]').textContent = t.tabAdvanced;
+
+  // Settings Form
+  document.querySelector('.section-title span').textContent = t.apiSettingsTitle;
+  document.querySelector('label[for="provider"]').textContent = t.labelProvider;
+  document.querySelector('label[for="provider"]').parentElement.querySelector('.help-text').textContent = t.helpProvider;
+  document.querySelector('label[for="base-url"]').textContent = t.labelBaseUrl;
+  document.querySelector('label[for="base-url"]').parentElement.querySelector('.help-text').textContent = t.helpBaseUrl;
+  document.querySelector('label[for="api-key"]').innerHTML = `${t.labelApiKey} <span class="required">*</span>`;
+  document.getElementById('api-key-help').textContent = t.helpApiKey;
+  document.querySelector('label[for="model"]').textContent = t.labelModel;
+  document.querySelector('label[for="model"]').parentElement.querySelector('.help-text').textContent = t.helpModel;
+  document.getElementById('test-connection').textContent = t.btnTestConnection;
+  document.querySelector('#settings-form .help-text[style*="color: #28a745"]').textContent = t.msgSettingsAutoSaved;
+
+  // History Tab
+  const historyTitle = document.querySelector('#history-tab .section-title span');
+  if (historyTitle) historyTitle.textContent = t.historyTitle;
+  const clearHistoryBtn = document.getElementById('clear-history');
+  if (clearHistoryBtn) clearHistoryBtn.textContent = t.btnClearAll;
+  const historySearch = document.getElementById('history-search');
+  if (historySearch) historySearch.placeholder = t.placeholderSearchHistory;
+  const emptyState = document.querySelector('.empty-state p');
+  if (emptyState) emptyState.textContent = t.emptyHistory;
+
+  // Advanced Tab
+  const sectionTitles = document.querySelectorAll('.section-title.collapsible');
+  if (sectionTitles.length >= 3) {
+    sectionTitles[0].textContent = t.advancedGeneralTitle;
+    sectionTitles[1].textContent = t.advancedContextTitle;
+    sectionTitles[2].textContent = t.advancedPromptsTitle;
+  }
+
+  document.querySelector('label[for="save-history"]').textContent = t.toggleSaveHistory;
+  document.querySelector('label[for="show-context-menu"]').textContent = t.toggleShowContextMenu;
+  document.querySelector('label[for="enable-popup-workflow"]').textContent = t.toggleEnablePopupWorkflow;
+  const popupWorkflowHelp = document.querySelector('label[for="enable-popup-workflow"]').parentElement.nextElementSibling;
+  if (popupWorkflowHelp) popupWorkflowHelp.textContent = t.helpPopupWorkflow;
+
+  document.querySelector('label[for="quick-menu-shortcut"]').textContent = t.labelQuickMenuShortcut;
+  document.querySelector('label[for="quick-menu-shortcut"]').parentElement.querySelector('.help-text').textContent = t.helpQuickMenuShortcut;
+
+  document.querySelector('label[for="include-page-title"]').textContent = t.toggleIncludePageTitle;
+  document.querySelector('label[for="include-text-context"]').textContent = t.toggleIncludeTextContext;
+  document.querySelector('label[for="debug-mode"]').textContent = t.toggleDebugMode;
+
+  const customPromptsHelp = document.querySelector('#advanced-tab .section:last-child .help-text');
+  if (customPromptsHelp) customPromptsHelp.textContent = t.helpCustomPrompts;
+
+  document.querySelector('label[for="prompt-fix-spelling"]').textContent = t.labelFixSpelling;
+  document.querySelector('label[for="prompt-continue-writing"]').textContent = t.labelContinueWriting;
+  document.querySelector('label[for="prompt-suggest-rewrites"]').textContent = t.labelSuggestRewrites;
+  document.querySelector('label[for="prompt-explain"]').textContent = t.labelExplain;
+
+  document.querySelectorAll('.reset-btn').forEach(btn => {
+    btn.textContent = t.btnResetDefault;
+  });
+
+  const advancedSavedMsg = document.querySelector('#advanced-tab .help-text[style*="color: #28a745"]');
+  if (advancedSavedMsg) advancedSavedMsg.textContent = t.msgAdvancedAutoSaved;
+
+  // Re-render history if active to update relative times
+  if (document.getElementById('history-tab').classList.contains('active')) {
+      loadHistory();
+  }
+}
+
+langToggle.addEventListener('click', toggleLanguage);
 
 // Theme management
 async function loadTheme() {
@@ -87,7 +200,7 @@ function updateProviderFields(provider) {
   modelInput.placeholder = `e.g., ${config.defaultModel}`;
 
   // Update API key help text
-  apiKeyHelp.textContent = config.apiKeyHelp;
+  // apiKeyHelp.textContent = config.apiKeyHelp; // Replaced by localization
 }
 
 // Load saved settings
@@ -138,7 +251,8 @@ function autoSave() {
       const saveBtn = document.querySelector('.btn-primary');
       if (saveBtn) {
         const originalText = saveBtn.textContent;
-        saveBtn.textContent = 'Auto-saved ✓';
+        const t = window.translations[currentLang];
+        saveBtn.textContent = t ? t.msgAutoSaved : 'Auto-saved ✓';
         saveBtn.style.background = '#28a745';
         setTimeout(() => {
           saveBtn.textContent = originalText;
@@ -176,7 +290,8 @@ function autoSaveAdvanced() {
       // Show subtle auto-save indicator
       const advancedStatus = document.getElementById('advanced-status');
       if (advancedStatus) {
-        advancedStatus.textContent = '✓ Auto-saved';
+        const t = window.translations[currentLang];
+        advancedStatus.textContent = t ? t.msgAutoSaved : '✓ Auto-saved';
         advancedStatus.className = 'status-message success';
         advancedStatus.style.display = 'block';
         setTimeout(() => {
@@ -204,14 +319,16 @@ testButton.addEventListener('click', async () => {
   const baseUrl = document.getElementById('base-url').value || PROVIDER_CONFIG[provider].defaultBaseUrl;
   const model = document.getElementById('model').value || PROVIDER_CONFIG[provider].defaultModel;
 
+  const t = window.translations[currentLang];
+
   if (!apiKey) {
-    showStatus('Please enter an API key first', 'error');
+    showStatus(t ? t.msgEnterApiKey : 'Please enter an API key first', 'error');
     return;
   }
 
   testButton.disabled = true;
-  testButton.textContent = 'Testing...';
-  showStatus('Testing connection...', 'info');
+  testButton.textContent = t ? t.msgTestConnection : 'Testing...';
+  showStatus(t ? t.msgTestingConnection : 'Testing connection...', 'info');
 
   try {
     let apiEndpoint, requestBody;
@@ -249,16 +366,18 @@ testButton.addEventListener('click', async () => {
     });
 
     if (response.ok) {
-      showStatus('✓ Connection successful!', 'success');
+      showStatus(t ? t.msgConnectionSuccess : '✓ Connection successful!', 'success');
     } else {
       const error = await response.json();
-      showStatus('Connection failed: ' + (error.error?.message || error.message || 'Unknown error'), 'error');
+      const failMsg = t ? t.msgConnectionFailed : 'Connection failed: ';
+      showStatus(failMsg + (error.error?.message || error.message || 'Unknown error'), 'error');
     }
   } catch (error) {
-    showStatus('Connection failed: ' + error.message, 'error');
+    const failMsg = t ? t.msgConnectionFailed : 'Connection failed: ';
+    showStatus(failMsg + error.message, 'error');
   } finally {
     testButton.disabled = false;
-    testButton.textContent = 'Test Connection';
+    testButton.textContent = t ? t.btnTestConnection : 'Test Connection';
   }
 });
 
@@ -320,9 +439,10 @@ async function loadHistory() {
     console.log('History entries:', history.length);
 
     const historyList = document.getElementById('history-list');
+    const t = window.translations[currentLang];
 
     if (history.length === 0) {
-      historyList.innerHTML = '<div class="empty-state"><p>No history yet. Start using AI commands to see them here!</p></div>';
+      historyList.innerHTML = `<div class="empty-state"><p>${t ? t.emptyHistory : 'No history yet. Start using AI commands to see them here!'}</p></div>`;
       return;
     }
 
@@ -381,19 +501,19 @@ async function loadHistory() {
 
     // Render groups
     if (groups.today.length > 0) {
-      html += '<div class="history-group-header">Today</div>';
+      html += `<div class="history-group-header">${t ? t.groupToday : 'Today'}</div>`;
       html += groups.today.map(entry => renderHistoryItem(entry)).join('');
     }
     if (groups.yesterday.length > 0) {
-      html += '<div class="history-group-header">Yesterday</div>';
+      html += `<div class="history-group-header">${t ? t.groupYesterday : 'Yesterday'}</div>`;
       html += groups.yesterday.map(entry => renderHistoryItem(entry)).join('');
     }
     if (groups.thisWeek.length > 0) {
-      html += '<div class="history-group-header">This Week</div>';
+      html += `<div class="history-group-header">${t ? t.groupThisWeek : 'This Week'}</div>`;
       html += groups.thisWeek.map(entry => renderHistoryItem(entry)).join('');
     }
     if (groups.older.length > 0) {
-      html += '<div class="history-group-header">Older</div>';
+      html += `<div class="history-group-header">${t ? t.groupOlder : 'Older'}</div>`;
       html += groups.older.map(entry => renderHistoryItem(entry)).join('');
     }
 
@@ -412,27 +532,27 @@ async function loadHistory() {
           </div>
           <div class="history-content">
             <div class="history-text">
-              <strong>Input:</strong>
+              <strong>${t ? t.labelInput : 'Input:'}</strong>
               <span class="history-text-content">${escapeHtml(truncate(entry.input, 150))}</span>
             </div>
             <div class="history-text">
-              <strong>Output:</strong>
+              <strong>${t ? t.labelOutput : 'Output:'}</strong>
               <span class="history-text-content">${escapeHtml(truncate(entry.output, 150))}</span>
             </div>
           </div>
           <div class="history-metadata">
             <div class="history-metadata-item">
-              <span class="history-metadata-label">Page:</span>
+              <span class="history-metadata-label">${t ? t.labelPage : 'Page:'}</span>
               <span>${escapeHtml(truncate(entry.pageTitle, 30))}</span>
             </div>
             <div class="history-metadata-item">
-              <span class="history-metadata-label">Model:</span>
+              <span class="history-metadata-label">${t ? t.labelModelMeta : 'Model:'}</span>
               <span>${entry.model}</span>
             </div>
           </div>
           <div class="history-actions">
-            <button class="btn-small copy-history" data-text="${escapeHtml(entry.output)}">Copy Output</button>
-            ${entry.prompt ? `<button class="btn-small view-prompt" data-prompt="${escapeHtml(entry.prompt)}">View Prompt</button>` : ''}
+            <button class="btn-small copy-history" data-text="${escapeHtml(entry.output)}">${t ? t.btnCopyOutput : 'Copy Output'}</button>
+            ${entry.prompt ? `<button class="btn-small view-prompt" data-prompt="${escapeHtml(entry.prompt)}">${t ? t.btnViewPrompt : 'View Prompt'}</button>` : ''}
           </div>
         </div>
       `;
@@ -444,8 +564,8 @@ async function loadHistory() {
     historyList.querySelectorAll('.copy-history').forEach(btn => {
       btn.addEventListener('click', () => {
         navigator.clipboard.writeText(btn.dataset.text);
-        btn.textContent = 'Copied!';
-        setTimeout(() => btn.textContent = 'Copy Output', 1500);
+        btn.textContent = t ? t.btnCopied : 'Copied!';
+        setTimeout(() => btn.textContent = t ? t.btnCopyOutput : 'Copy Output', 1500);
       });
     });
 
@@ -461,7 +581,8 @@ async function loadHistory() {
 }
 
 document.getElementById('clear-history').addEventListener('click', async () => {
-  if (confirm('Are you sure you want to clear all history?')) {
+  const t = window.translations[currentLang];
+  if (confirm(t ? t.msgClearHistoryConfirm : 'Are you sure you want to clear all history?')) {
     await chrome.runtime.sendMessage({ type: 'clear-history' });
     loadHistory();
   }
@@ -678,7 +799,8 @@ document.getElementById('quick-menu-shortcut').addEventListener('keydown', async
   setTimeout(() => {
     recordingShortcut = false;
     input.classList.remove('recording');
-    showAdvancedStatus('Shortcut saved! Reload pages to apply.', 'success');
+    const t = window.translations[currentLang];
+    showAdvancedStatus(t ? t.msgShortcutSaved : 'Shortcut saved! Reload pages to apply.', 'success');
   }, 500);
 });
 
@@ -749,6 +871,7 @@ document.getElementById('provider').addEventListener('change', (e) => {
 // Initialize popup - decide whether to show settings or command interface
 async function initializePopup() {
   await loadTheme();
+  await loadLanguage(); // Load language first
 
   try {
     const settings = await chrome.storage.sync.get('enablePopupWorkflow');
@@ -787,53 +910,55 @@ function showCommandInterface(selectedText, tabId) {
   document.querySelector('.tabs').style.display = 'none';
   document.querySelectorAll('.tab-content').forEach(el => el.style.display = 'none');
 
+  const t = window.translations[currentLang];
+
   // Create command interface
   const commandInterface = document.createElement('div');
   commandInterface.id = 'command-interface';
   commandInterface.innerHTML = `
     <div class="command-header">
-      <h2>QuickAI Commands</h2>
-      <p class="subtitle">Selected: "${truncate(selectedText, 50)}"</p>
+      <h2>${t ? t.cmdTitle : 'QuickAI Commands'}</h2>
+      <p class="subtitle">${t ? t.cmdSelected : 'Selected:'} "${truncate(selectedText, 50)}"</p>
     </div>
     <div class="command-list">
       <button class="command-btn" data-command="fix-spelling">
         <span class="command-icon">✓</span>
         <div class="command-text">
-          <div class="command-label">Improve Writing</div>
-          <div class="command-desc">Fix spelling & grammar</div>
+          <div class="command-label">${t ? t.labelFixSpelling : 'Improve Writing'}</div>
+          <div class="command-desc">${t ? t.cmdFixSpellingDesc : 'Fix spelling & grammar'}</div>
         </div>
       </button>
       <button class="command-btn" data-command="continue-writing">
         <span class="command-icon">→</span>
         <div class="command-text">
-          <div class="command-label">Continue Writing</div>
-          <div class="command-desc">Continue in same style</div>
+          <div class="command-label">${t ? t.labelContinueWriting : 'Continue Writing'}</div>
+          <div class="command-desc">${t ? t.cmdContinueWritingDesc : 'Continue in same style'}</div>
         </div>
       </button>
       <button class="command-btn" data-command="suggest-rewrites">
         <span class="command-icon">⟳</span>
         <div class="command-text">
-          <div class="command-label">Suggest Rewrites</div>
-          <div class="command-desc">Get alternatives</div>
+          <div class="command-label">${t ? t.labelSuggestRewrites : 'Suggest Rewrites'}</div>
+          <div class="command-desc">${t ? t.cmdSuggestRewritesDesc : 'Get alternatives'}</div>
         </div>
       </button>
       <button class="command-btn" data-command="explain">
         <span class="command-icon">?</span>
         <div class="command-text">
-          <div class="command-label">Explain</div>
-          <div class="command-desc">Get explanation</div>
+          <div class="command-label">${t ? t.labelExplain : 'Explain'}</div>
+          <div class="command-desc">${t ? t.cmdExplainDesc : 'Get explanation'}</div>
         </div>
       </button>
       <button class="command-btn" data-command="custom">
         <span class="command-icon">✎</span>
         <div class="command-text">
-          <div class="command-label">Custom</div>
-          <div class="command-desc">Add custom instruction</div>
+          <div class="command-label">${t ? t.cmdCustom : 'Custom'}</div>
+          <div class="command-desc">${t ? t.cmdCustomDesc : 'Add custom instruction'}</div>
         </div>
       </button>
     </div>
     <div class="command-footer">
-      <button class="btn btn-secondary" id="goto-settings">Go to Settings</button>
+      <button class="btn btn-secondary" id="goto-settings">${t ? t.btnGoToSettings : 'Go to Settings'}</button>
     </div>
   `;
 
@@ -971,24 +1096,26 @@ function showCommandInterface(selectedText, tabId) {
 
 // Show custom instruction modal
 function showCustomInstructionModal(selectedText, tabId) {
+  const t = window.translations[currentLang];
+
   // Create modal overlay
   const modal = document.createElement('div');
   modal.id = 'custom-instruction-modal';
   modal.innerHTML = `
     <div class="modal-overlay"></div>
     <div class="modal-content">
-      <h3>Custom Instruction</h3>
-      <p class="modal-subtitle">Enter your custom instruction for the AI</p>
+      <h3>${t ? t.modalCustomTitle : 'Custom Instruction'}</h3>
+      <p class="modal-subtitle">${t ? t.modalCustomSubtitle : 'Enter your custom instruction for the AI'}</p>
       <textarea
         id="custom-instruction-input"
         class="input-field"
-        placeholder="e.g., Translate to Spanish, Summarize in 3 bullet points..."
+        placeholder="${t ? t.placeholderCustomInput : 'e.g., Translate to Spanish, Summarize in 3 bullet points...'}"
         rows="4"
         autofocus
       ></textarea>
       <div class="modal-actions">
-        <button class="btn btn-secondary" id="cancel-custom">Cancel</button>
-        <button class="btn btn-primary" id="submit-custom">Submit</button>
+        <button class="btn btn-secondary" id="cancel-custom">${t ? t.btnCancel : 'Cancel'}</button>
+        <button class="btn btn-primary" id="submit-custom">${t ? t.btnSubmit : 'Submit'}</button>
       </div>
     </div>
   `;
@@ -1083,7 +1210,7 @@ function showCustomInstructionModal(selectedText, tabId) {
     const customInstruction = document.getElementById('custom-instruction-input').value.trim();
 
     if (!customInstruction) {
-      alert('Please enter a custom instruction');
+      alert(t ? t.alertEnterInstruction : 'Please enter a custom instruction');
       return;
     }
 

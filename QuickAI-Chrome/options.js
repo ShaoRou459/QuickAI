@@ -4,6 +4,70 @@ const form = document.getElementById('settings-form');
 const statusMessage = document.getElementById('status-message');
 const testButton = document.getElementById('test-connection');
 const themeToggle = document.getElementById('theme-toggle');
+const langToggle = document.getElementById('lang-toggle');
+
+const baseUrlInput = document.getElementById('base-url');
+const apiKeyInput = document.getElementById('api-key');
+const modelInput = document.getElementById('model');
+
+// Localization
+let currentLang = 'en';
+
+async function loadLanguage() {
+  try {
+    const { language } = await chrome.storage.sync.get('language');
+    currentLang = language || 'en';
+    updateLanguageUI();
+    applyTranslations();
+  } catch (error) {
+    console.error('Error loading language:', error);
+  }
+}
+
+async function toggleLanguage() {
+  currentLang = currentLang === 'en' ? 'zh' : 'en';
+  updateLanguageUI();
+  applyTranslations();
+
+  try {
+    await chrome.storage.sync.set({ language: currentLang });
+  } catch (error) {
+    console.error('Error saving language:', error);
+  }
+}
+
+function updateLanguageUI() {
+  const isEn = currentLang === 'en';
+  langToggle.querySelector('.lang-en').style.display = isEn ? 'inline' : 'none';
+  langToggle.querySelector('.lang-zh').style.display = isEn ? 'none' : 'inline';
+}
+
+function applyTranslations() {
+  const t = window.translations[currentLang];
+  if (!t) return;
+
+  // Header
+  document.querySelector('.header-content h1').textContent = t.settingsTitle;
+  document.querySelector('.header-content .subtitle').textContent = t.optionsSubtitle;
+
+  // Settings Form
+  document.querySelector('label[for="provider"]').textContent = t.labelProvider;
+  document.querySelector('label[for="provider"]').parentElement.querySelector('.help-text').textContent = t.helpProvider;
+  document.querySelector('label[for="base-url"]').textContent = t.labelBaseUrl;
+  document.querySelector('label[for="base-url"]').parentElement.querySelector('.help-text').textContent = t.helpBaseUrl;
+  document.querySelector('label[for="api-key"]').innerHTML = `${t.labelApiKey} <span class="required">*</span>`;
+  document.getElementById('api-key-help').textContent = t.helpApiKey;
+  document.querySelector('label[for="model"]').textContent = t.labelModel;
+  document.querySelector('label[for="model"]').parentElement.querySelector('.help-text').textContent = t.helpModel;
+
+  document.querySelector('.btn-primary').textContent = t.btnSaveSettings;
+  document.querySelector('.btn-secondary').textContent = t.btnTestConnection;
+
+  // Footer
+  document.querySelector('footer p').textContent = t.footerCompatible;
+}
+
+langToggle.addEventListener('click', toggleLanguage);
 
 // Theme management
 async function loadTheme() {
@@ -71,9 +135,6 @@ const PROVIDER_CONFIG = {
 // Update form fields based on selected provider
 function updateProviderFields(provider) {
   const config = PROVIDER_CONFIG[provider];
-  const baseUrlInput = document.getElementById('base-url');
-  const modelInput = document.getElementById('model');
-  const apiKeyHelp = document.getElementById('api-key-help');
 
   // Update base URL
   baseUrlInput.value = config.defaultBaseUrl;
@@ -82,8 +143,8 @@ function updateProviderFields(provider) {
   // Update model placeholder with default model
   modelInput.placeholder = `e.g., ${config.defaultModel}`;
 
-  // Update API key help text
-  apiKeyHelp.textContent = config.apiKeyHelp;
+  // Update API key help text - handled by localization
+  // apiKeyHelp.textContent = config.apiKeyHelp;
 }
 
 // Load saved settings
@@ -122,11 +183,14 @@ form.addEventListener('submit', async (e) => {
     model: formData.get('model') || config.defaultModel
   };
 
+  const t = window.translations[currentLang];
+
   try {
     await chrome.storage.sync.set(settings);
-    showStatus('Settings saved successfully!', 'success');
+    showStatus(t ? t.msgSettingsSaved : 'Settings saved successfully!', 'success');
   } catch (error) {
-    showStatus('Failed to save settings: ' + error.message, 'error');
+    const failMsg = t ? t.msgSettingsSaveFailed : 'Failed to save settings: ';
+    showStatus(failMsg + error.message, 'error');
   }
 });
 
@@ -137,14 +201,16 @@ testButton.addEventListener('click', async () => {
   const baseUrl = document.getElementById('base-url').value || PROVIDER_CONFIG[provider].defaultBaseUrl;
   const model = document.getElementById('model').value || PROVIDER_CONFIG[provider].defaultModel;
 
+  const t = window.translations[currentLang];
+
   if (!apiKey) {
-    showStatus('Please enter an API key first', 'error');
+    showStatus(t ? t.msgEnterApiKey : 'Please enter an API key first', 'error');
     return;
   }
 
   testButton.disabled = true;
-  testButton.textContent = 'Testing...';
-  showStatus('Testing connection...', 'info');
+  testButton.textContent = t ? t.msgTestConnection : 'Testing...';
+  showStatus(t ? t.msgTestingConnection : 'Testing connection...', 'info');
 
   try {
     let apiEndpoint, requestBody;
@@ -182,16 +248,18 @@ testButton.addEventListener('click', async () => {
     });
 
     if (response.ok) {
-      showStatus('✓ Connection successful! API is working correctly.', 'success');
+      showStatus(t ? t.msgConnectionSuccess : '✓ Connection successful! API is working correctly.', 'success');
     } else {
       const error = await response.json();
-      showStatus('Connection failed: ' + (error.error?.message || error.message || 'Unknown error'), 'error');
+      const failMsg = t ? t.msgConnectionFailed : 'Connection failed: ';
+      showStatus(failMsg + (error.error?.message || error.message || 'Unknown error'), 'error');
     }
   } catch (error) {
-    showStatus('Connection failed: ' + error.message, 'error');
+    const failMsg = t ? t.msgConnectionFailed : 'Connection failed: ';
+    showStatus(failMsg + error.message, 'error');
   } finally {
     testButton.disabled = false;
-    testButton.textContent = 'Test Connection';
+    testButton.textContent = t ? t.btnTestConnection : 'Test Connection';
   }
 });
 
@@ -215,4 +283,5 @@ document.getElementById('provider').addEventListener('change', (e) => {
 
 // Load settings and theme on page load
 loadTheme();
+loadLanguage();
 loadSettings();
