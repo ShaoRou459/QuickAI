@@ -2,6 +2,10 @@ const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 const { getCurrentWindow } = window.__TAURI__.window;
 
+window.addEventListener('error', e => {
+  invoke('frontend_log', { level: 'error', message: `app.js: ${e.message} @ ${e.filename}:${e.lineno}` }).catch(() => {});
+});
+
 const COMMANDS = [
   { id: 'fix-spelling', title: 'Improve Writing' },
   { id: 'continue-writing', title: 'Continue Writing' },

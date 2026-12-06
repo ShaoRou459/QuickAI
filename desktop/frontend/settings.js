@@ -1,5 +1,12 @@
 const { invoke } = window.__TAURI__.core;
 
+const COMMAND_IDS = ['fix-spelling', 'continue-writing', 'suggest-rewrites', 'explain', 'custom'];
+const COMMAND_TITLES = { 'fix-spelling': 'Improve Writing', 'continue-writing': 'Continue Writing', 'suggest-rewrites': 'Suggest Rewrites', 'explain': 'Explain', 'custom': 'Custom' };
+
+window.addEventListener('error', e => {
+  invoke('frontend_log', { level: 'error', message: `settings.js: ${e.message} @ ${e.filename}:${e.lineno}` }).catch(() => {});
+});
+
 const providerEl = document.getElementById('provider');
 const baseUrlEl = document.getElementById('base-url');
 const apiKeyEl = document.getElementById('api-key');
@@ -18,9 +25,6 @@ COMMAND_IDS.forEach(id => {
     <textarea id="prompt-${id}" class="input-field" rows="2" placeholder="Leave blank to use the built-in prompt"></textarea>`;
   customPromptsEl.appendChild(group);
 });
-
-const COMMAND_IDS = ['fix-spelling', 'continue-writing', 'suggest-rewrites', 'explain', 'custom'];
-const COMMAND_TITLES = { 'fix-spelling': 'Improve Writing', 'continue-writing': 'Continue Writing', 'suggest-rewrites': 'Suggest Rewrites', 'explain': 'Explain', 'custom': 'Custom' };
 
 const DEFAULTS = {
   openai: 'https://api.openai.com/v1',
@@ -86,9 +90,11 @@ document.getElementById('save-btn').onclick = async () => {
         )
       }
     });
-    showStatus('Settings saved', true);
+    showStatus('Settings saved ✓', true);
+    invoke('frontend_log', { level: 'info', message: 'settings saved from UI' }).catch(() => {});
   } catch (e) {
-    showStatus(String(e), false);
+    showStatus(typeof e === 'string' ? e : String(e), false);
+    invoke('frontend_log', { level: 'error', message: 'save_settings failed: ' + String(e) }).catch(() => {});
   }
 };
 
@@ -111,4 +117,7 @@ document.getElementById('test-btn').onclick = async () => {
   }
 };
 
-load();
+load().catch(e => {
+  showStatus('Failed to load settings: ' + String(e), false);
+  invoke('frontend_log', { level: 'error', message: 'load failed: ' + String(e) }).catch(() => {});
+});

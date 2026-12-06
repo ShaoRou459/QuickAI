@@ -67,12 +67,35 @@ fn provider_config(provider: &str) -> Option<ai::ProviderConfig> {
 
 #[tauri::command]
 fn get_settings(state: tauri::State<AppState>) -> Settings {
+    log::info!("get_settings called");
     state.config.lock().unwrap().load_settings()
 }
 
 #[tauri::command]
 fn save_settings(state: tauri::State<AppState>, settings: Settings) -> Result<(), String> {
-    state.config.lock().unwrap().save_settings(&settings)
+    log::info!(
+        "save_settings called: provider={} model={:?} key_len={} custom_prompts={}",
+        settings.provider,
+        settings.model,
+        settings.api_key.len(),
+        settings.custom_prompts.len()
+    );
+    let result = state.config.lock().unwrap().save_settings(&settings);
+    match &result {
+        Ok(_) => log::info!("save_settings: written to disk"),
+        Err(e) => log::error!("save_settings failed: {e}"),
+    }
+    result
+}
+
+#[tauri::command]
+fn frontend_log(level: String, message: String) {
+    match level.as_str() {
+        "error" => log::error!("[frontend] {message}"),
+        "warn" => log::warn!("[frontend] {message}"),
+        _ => log::info!("[frontend] {message}"),
+    }
+    append_crash_log(&format!("[frontend:{level}] {message}"));
 }
 
 #[tauri::command]
@@ -307,7 +330,8 @@ fn main() {
             clear_history,
             run_command,
             test_connection,
-            write_clipboard
+            write_clipboard,
+            frontend_log
         ])
         .run(tauri::generate_context!())
         .expect("error while running QuickAI");
