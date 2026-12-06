@@ -13,6 +13,32 @@ struct AppState {
     config: Mutex<Config>,
 }
 
+fn crash_log_path() -> Option<std::path::PathBuf> {
+    let base = std::env::var_os("APPDATA")
+        .map(std::path::PathBuf::from)
+        .or_else(|| dirs_home_fallback())?;
+    let dir = base.join("com.shaorou459.quickai");
+    std::fs::create_dir_all(&dir).ok()?;
+    Some(dir.join("quickai.log"))
+}
+
+fn dirs_home_fallback() -> Option<std::path::PathBuf> {
+    std::env::var_os("HOME").map(std::path::PathBuf::from)
+}
+
+fn append_crash_log(msg: &str) {
+    if let Some(path) = crash_log_path() {
+        use std::io::Write;
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+            let time = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            let _ = writeln!(f, "[{time}] {msg}");
+        }
+    }
+}
+
 fn provider_config(provider: &str) -> Option<ai::ProviderConfig> {
     match provider {
         "openai" => Some(ai::ProviderConfig {
@@ -61,7 +87,9 @@ async fn run_command(
     text: String,
     custom_instructions: Option<String>,
 ) -> Result<String, String> {
+    log::info!("run_command: command={command_id} text_len={}", text.len());
     let settings = state.config.lock().unwrap().load_settings();
+    log::info!("run_command: provider={}", settings.provider);
 
     let provider_cfg = match provider_config(&settings.provider) {
         Some(c) => c,
@@ -140,12 +168,30 @@ fn write_clipboard(app: tauri::AppHandle, text: String) -> Result<(), String> {
 fn capture_selection(app: &tauri::AppHandle) -> Option<String> {
     use enigo::{Direction, Key, Keyboard};
 
+    log::info!("capture_selection: start");
     let saved = app.clipboard().read_text().ok().unwrap_or_default();
+    log::info!("capture_selection: saved_clipboard_len={}", saved.len());
 
-    let mut enigo = enigo::Enigo::new(&enigo::Settings::default()).ok()?;
-    enigo.key(Key::Control, Direction::Press).ok()?;
-    enigo.key(Key::Unicode('c'), Direction::Click).ok()?;
-    enigo.key(Key::Control, Direction::Release).ok()?;
+    let mut enigo = match enigo::Enigo::new(&enigo::Settings::default()) {
+        Ok(e) => e,
+        Err(e) => {
+            log::error!("capture_selection: enigo init failed: {e}");
+            return None;
+        }
+    };
+    if let Err(e) = enigo.key(Key::Control, Direction::Press) {
+        log::error!("capture_selection: ctrl press failed: {e}");
+        return None;
+    }
+    if let Err(e) = enigo.key(Key::Unicode('c'), Direction::Click) {
+        log::error!("capture_selection: c click failed: {e}");
+        return None;
+    }
+    if let Err(e) = enigo.key(Key::Control, Direction::Release) {
+        log::error!("capture_selection: ctrl release failed: {e}");
+        return None;
+    }
+    log::info!("capture_selection: sent ctrl+c");
 
     std::thread::sleep(std::time::Duration::from_millis(120));
     let selected = app.clipboard().read_text().ok().unwrap_or_default();
@@ -153,11 +199,31 @@ fn capture_selection(app: &tauri::AppHandle) -> Option<String> {
     if !saved.is_empty() {
         let _ = app.clipboard().write_text(&saved);
     }
+    log::info!("capture_selection: captured_len={}", selected.len());
     Some(selected)
 }
 
 fn main() {
+    std::panic::set_hook(Box::new(|info| {
+        let msg = format!("PANIC: {info}");
+        append_crash_log(&msg);
+        log::error!("{msg}");
+    }));
+    append_crash_log("QuickAI starting");
+
     tauri::Builder::default()
+        .plugin(tauri_plugin_log::Builder::new()
+            .level(log::LevelFilter::Info)
+            .targets([
+                tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Stdout),
+                tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Folder {
+                    path: crash_log_path()
+                        .map(|p| p.parent().map(|d| d.to_path_buf()).unwrap_or_default())
+                        .unwrap_or_default(),
+                    file_name: Some("quickai".into()),
+                }),
+            ])
+            .build())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .setup(|app| {
@@ -165,6 +231,7 @@ fn main() {
                 .path()
                 .app_config_dir()
                 .expect("failed to resolve app config dir");
+            log::info!("setup: config_dir={}", config_dir.display());
             app.manage(AppState {
                 config: Mutex::new(Config::new(config_dir)),
             });
@@ -173,22 +240,41 @@ fn main() {
                 Some(Modifiers::CONTROL | Modifiers::SHIFT),
                 Code::Space,
             );
-            app.handle().plugin(
-                tauri_plugin_global_shortcut::Builder::new()
-                    .with_shortcuts(vec![shortcut])?
+            let shortcut_plugin = match tauri_plugin_global_shortcut::Builder::new()
+                .with_shortcuts(vec![shortcut])
+            {
+                Ok(builder) => builder
                     .with_handler(move |app, _shortcut, event| {
                         if event.state == ShortcutState::Pressed {
+                            log::info!("hotkey pressed");
                             if let Some(window) = app.get_webview_window("main") {
                                 let selected = capture_selection(app).unwrap_or_default();
                                 let _ = window.show();
                                 let _ = window.set_focus();
-                                let _ = window.emit("quickai-activated", &selected);
+                                if let Err(e) = window.emit("quickai-activated", &selected) {
+                                    log::error!("emit quickai-activated failed: {e}");
+                                }
+                            } else {
+                                log::error!("hotkey: main window not found");
                             }
                         }
                     })
                     .build(),
-            )?;
+                Err(e) => {
+                    log::error!("global shortcut setup failed: {e}");
+                    append_crash_log(&format!("global shortcut setup failed: {e}"));
+                    return Ok(());
+                }
+            };
+            match app.handle().plugin(shortcut_plugin) {
+                Ok(_) => log::info!("global shortcut Ctrl+Shift+Space registered"),
+                Err(e) => {
+                    log::error!("global shortcut registration failed: {e}");
+                    append_crash_log(&format!("global shortcut registration failed: {e}"));
+                }
+            }
 
+            log::info!("setup complete");
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
