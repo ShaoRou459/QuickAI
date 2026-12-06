@@ -5,7 +5,7 @@ mod config;
 
 use config::{Config, HistoryEntry, Settings};
 use std::sync::Mutex;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_global_shortcut::{Code, Modifiers, ShortcutState};
 
@@ -70,6 +70,7 @@ async fn run_command(
         }
     };
 
+    let selected_text = text.clone();
     let req = ai::AiRequest {
         provider: settings.provider.clone(),
         base_url: settings
@@ -99,7 +100,7 @@ async fn run_command(
         id: timestamp.to_string(),
         command: command_id,
         command_title,
-        input: text,
+        input: selected_text,
         output: result.clone(),
         model,
         provider: provider_name,
@@ -137,18 +138,14 @@ fn write_clipboard(app: tauri::AppHandle, text: String) -> Result<(), String> {
 }
 
 fn capture_selection(app: &tauri::AppHandle) -> Option<String> {
+    use enigo::{Direction, Key, Keyboard};
+
     let saved = app.clipboard().read_text().ok().unwrap_or_default();
 
     let mut enigo = enigo::Enigo::new(&enigo::Settings::default()).ok()?;
-    enigo
-        .key(enigo::Key::Control, enigo::Direction::Press)
-        .ok()?;
-    enigo
-        .key(enigo::Key::Unicode('c'), enigo::Direction::Click)
-        .ok()?;
-    enigo
-        .key(enigo::Key::Control, enigo::Direction::Release)
-        .ok()?;
+    enigo.key(Key::Control, Direction::Press).ok()?;
+    enigo.key(Key::Unicode('c'), Direction::Click).ok()?;
+    enigo.key(Key::Control, Direction::Release).ok()?;
 
     std::thread::sleep(std::time::Duration::from_millis(120));
     let selected = app.clipboard().read_text().ok().unwrap_or_default();
