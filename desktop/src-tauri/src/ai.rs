@@ -39,17 +39,17 @@ fn provider_config(provider: &str) -> Option<ProviderConfig> {
         "openai" => Some(ProviderConfig {
             name: "OpenAI",
             default_base_url: "https://api.openai.com/v1",
-            default_model: "gpt-4o",
+            default_model: "gpt-6-luna",
         }),
         "anthropic" => Some(ProviderConfig {
             name: "Anthropic Claude",
             default_base_url: "https://api.anthropic.com/v1",
-            default_model: "claude-3-5-sonnet-20241022",
+            default_model: "claude-sonnet-5-5",
         }),
         "google" => Some(ProviderConfig {
             name: "Google Gemini",
             default_base_url: "https://generativelanguage.googleapis.com/v1beta",
-            default_model: "gemini-1.5-pro",
+            default_model: "gemini-4-carbon",
         }),
         _ => None,
     }
@@ -169,7 +169,6 @@ pub async fn run_command(req: AiRequest) -> Result<(String, String, String), Str
             json!({
                 "model": req.model,
                 "max_tokens": 500,
-                "temperature": 0.7,
                 "messages": messages
             }),
         ),
@@ -184,11 +183,16 @@ pub async fn run_command(req: AiRequest) -> Result<(String, String, String), Str
         ),
     };
 
+    log::info!("API request: endpoint={} model={}", endpoint, req.model);
     let client = reqwest::Client::new();
-    let response = client
+    let mut request = client
         .post(&endpoint)
         .header("Content-Type", "application/json")
-        .header("Authorization", format!("Bearer {}", req.api_key))
+        .header("Authorization", format!("Bearer {}", req.api_key));
+    if req.provider == "anthropic" {
+        request = request.header("anthropic-version", "2023-06-01");
+    }
+    let response = request
         .json(&body)
         .send()
         .await
@@ -198,7 +202,21 @@ pub async fn run_command(req: AiRequest) -> Result<(String, String, String), Str
     let data: Value = response.json().await.unwrap_or(Value::Null);
 
     if !(200..300).contains(&status) {
-        return Err(parse_api_error(status, &data, &req.provider));
+        log::error!(
+            "API error {status}: {}",
+            serde_json::to_string(&data).unwrap_or_default()
+        );
+        let mut message = parse_api_error(status, &data, &req.provider);
+        let raw = data
+            .get("error")
+            .and_then(|e| e.get("message"))
+            .and_then(|m| m.as_str())
+            .or_else(|| data.get("message").and_then(|m| m.as_str()))
+            .unwrap_or("");
+        if !raw.is_empty() && !message.contains(raw) {
+            message.push_str(&format!("\n\nDetails: {raw}"));
+        }
+        return Err(message);
     }
 
     let result = match req.provider.as_str() {

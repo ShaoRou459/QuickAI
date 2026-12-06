@@ -42,9 +42,9 @@ function showStatus(message, ok) {
 providerEl.addEventListener('change', () => {
   baseUrlEl.value = DEFAULTS[providerEl.value] || '';
   modelEl.placeholder = {
-    openai: 'gpt-4o',
-    anthropic: 'claude-3-5-sonnet-20241022',
-    google: 'gemini-1.5-pro'
+    openai: 'gpt-6-luna',
+    anthropic: 'claude-sonnet-5-5',
+    google: 'gemini-4-carbon'
   }[providerEl.value] || '';
 });
 

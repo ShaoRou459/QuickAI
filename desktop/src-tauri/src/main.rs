@@ -49,17 +49,17 @@ fn provider_config(provider: &str) -> Option<ai::ProviderConfig> {
         "openai" => Some(ai::ProviderConfig {
             name: "OpenAI",
             default_base_url: "https://api.openai.com/v1",
-            default_model: "gpt-4o",
+            default_model: "gpt-6-luna",
         }),
         "anthropic" => Some(ai::ProviderConfig {
             name: "Anthropic Claude",
             default_base_url: "https://api.anthropic.com/v1",
-            default_model: "claude-3-5-sonnet-20241022",
+            default_model: "claude-sonnet-5-5",
         }),
         "google" => Some(ai::ProviderConfig {
             name: "Google Gemini",
             default_base_url: "https://generativelanguage.googleapis.com/v1beta",
-            default_model: "gemini-1.5-pro",
+            default_model: "gemini-4-carbon",
         }),
         _ => None,
     }
