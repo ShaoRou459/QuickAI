@@ -7,6 +7,20 @@ const modelEl = document.getElementById('model');
 const saveHistoryEl = document.getElementById('save-history');
 const darkModeEl = document.getElementById('dark-mode');
 const statusEl = document.getElementById('status-message');
+const alwaysOnTopEl = document.getElementById('always-on-top');
+const customPromptsEl = document.getElementById('custom-prompts');
+
+COMMAND_IDS.forEach(id => {
+  const group = document.createElement('div');
+  group.className = 'form-group';
+  group.innerHTML = `
+    <label for="prompt-${id}">${COMMAND_TITLES[id]}</label>
+    <textarea id="prompt-${id}" class="input-field" rows="2" placeholder="Leave blank to use the built-in prompt"></textarea>`;
+  customPromptsEl.appendChild(group);
+});
+
+const COMMAND_IDS = ['fix-spelling', 'continue-writing', 'suggest-rewrites', 'explain', 'custom'];
+const COMMAND_TITLES = { 'fix-spelling': 'Improve Writing', 'continue-writing': 'Continue Writing', 'suggest-rewrites': 'Suggest Rewrites', 'explain': 'Explain', 'custom': 'Custom' };
 
 const DEFAULTS = {
   openai: 'https://api.openai.com/v1',
@@ -38,6 +52,10 @@ async function load() {
   modelEl.value = s.model || '';
   saveHistoryEl.checked = s.saveHistory !== false;
   darkModeEl.checked = s.theme === 'dark';
+  alwaysOnTopEl.checked = s.alwaysOnTop === true;
+  COMMAND_IDS.forEach(id => {
+    document.getElementById('prompt-' + id).value = (s.customPrompts && s.customPrompts[id]) || '';
+  });
   document.body.classList.toggle('dark-mode', s.theme === 'dark');
 }
 
@@ -59,8 +77,13 @@ document.getElementById('save-btn').onclick = async () => {
         model: modelEl.value.trim() || null,
         theme: darkModeEl.checked ? 'dark' : 'light',
         saveHistory: saveHistoryEl.checked,
+        alwaysOnTop: alwaysOnTopEl.checked,
         debugMode: false,
-        customPrompts: {}
+        customPrompts: Object.fromEntries(
+          COMMAND_IDS
+            .map(id => [id, document.getElementById('prompt-' + id).value.trim()])
+            .filter(([, v]) => v !== '')
+        )
       }
     });
     showStatus('Settings saved', true);

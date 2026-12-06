@@ -1,5 +1,6 @@
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
+const { getCurrentWindow } = window.__TAURI__.window;
 
 const COMMANDS = [
   { id: 'fix-spelling', title: 'Improve Writing' },
@@ -198,23 +199,33 @@ async function showHistory() {
 
 async function openSettings() {
   const { WebviewWindow } = window.__TAURI__.webviewWindow;
-  const existing = await WebviewWindow.getByLabel('settings');
-  if (existing) {
-    await existing.setFocus();
-    return;
+  try {
+    const existing = await WebviewWindow.getByLabel('settings');
+    if (existing) {
+      await existing.setFocus();
+      return;
+    }
+  } catch (e) {
+    console.warn('getByLabel failed:', e);
   }
-  new WebviewWindow('settings', {
+  const win = new WebviewWindow('settings', {
     url: 'settings.html',
     title: 'QuickAI Settings',
     width: 560,
-    height: 640,
+    height: 700,
     resizable: true
   });
+  win.once('tauri://error', e => console.error('settings window error:', e));
 }
 
 async function applyTheme() {
   const settings = await invoke('get_settings');
   document.body.classList.toggle('dark-mode', settings.theme === 'dark');
+  try {
+    await getCurrentWindow().setAlwaysOnTop(settings.alwaysOnTop === true);
+  } catch (e) {
+    console.warn('setAlwaysOnTop failed:', e);
+  }
 }
 
 document.getElementById('settings-btn').onclick = openSettings;

@@ -7,6 +7,7 @@ use config::{Config, HistoryEntry, Settings};
 use std::sync::Mutex;
 use tauri::{Emitter, Manager};
 use tauri_plugin_clipboard_manager::ClipboardExt;
+use tauri_plugin_global_shortcut::GlobalShortcutExt;
 use tauri_plugin_global_shortcut::{Code, Modifiers, ShortcutState};
 
 struct AppState {
@@ -29,7 +30,11 @@ fn dirs_home_fallback() -> Option<std::path::PathBuf> {
 fn append_crash_log(msg: &str) {
     if let Some(path) = crash_log_path() {
         use std::io::Write;
-        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+        {
             let time = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map(|d| d.as_secs())
@@ -212,6 +217,13 @@ fn main() {
     append_crash_log("QuickAI starting");
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+            log::info!("second instance launched; focusing existing window");
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_log::Builder::new()
             .level(log::LevelFilter::Info)
             .targets([
@@ -240,11 +252,15 @@ fn main() {
                 Some(Modifiers::CONTROL | Modifiers::SHIFT),
                 Code::Space,
             );
-            let shortcut_plugin = match tauri_plugin_global_shortcut::Builder::new()
-                .with_shortcuts(vec![shortcut])
+            if let Err(e) =
+                app.handle().plugin(tauri_plugin_global_shortcut::Builder::new().build())
             {
-                Ok(builder) => builder
-                    .with_handler(move |app, _shortcut, event| {
+                log::error!("global shortcut plugin init failed: {e}");
+                append_crash_log(&format!("global shortcut plugin init failed: {e}"));
+            } else {
+                let gs = app.global_shortcut();
+                let register = |gs: &tauri_plugin_global_shortcut::GlobalShortcut<tauri::Wry>| -> Result<(), String> {
+                    gs.on_shortcut(shortcut, |app, _shortcut, event| {
                         if event.state == ShortcutState::Pressed {
                             log::info!("hotkey pressed");
                             if let Some(window) = app.get_webview_window("main") {
@@ -259,18 +275,25 @@ fn main() {
                             }
                         }
                     })
-                    .build(),
-                Err(e) => {
-                    log::error!("global shortcut setup failed: {e}");
-                    append_crash_log(&format!("global shortcut setup failed: {e}"));
-                    return Ok(());
-                }
-            };
-            match app.handle().plugin(shortcut_plugin) {
-                Ok(_) => log::info!("global shortcut Ctrl+Shift+Space registered"),
-                Err(e) => {
-                    log::error!("global shortcut registration failed: {e}");
-                    append_crash_log(&format!("global shortcut registration failed: {e}"));
+                    .map_err(|e| e.to_string())
+                };
+                match register(&gs) {
+                    Ok(_) => log::info!("global shortcut Ctrl+Shift+Space registered"),
+                    Err(e) => {
+                        log::error!("global shortcut registration failed: {e}");
+                        append_crash_log(&format!("global shortcut registration failed: {e}"));
+                        if let Err(e) = gs.unregister_all() {
+                            log::error!("unregister_all failed: {e}");
+                        } else {
+                            match register(&gs) {
+                                Ok(_) => log::info!("global shortcut registered after cleanup"),
+                                Err(e2) => {
+                                    log::error!("global shortcut retry failed: {e2}");
+                                    append_crash_log(&format!("global shortcut retry failed: {e2}"));
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

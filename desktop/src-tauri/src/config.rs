@@ -11,6 +11,7 @@ pub struct Settings {
     pub model: Option<String>,
     pub theme: String,
     pub save_history: bool,
+    pub always_on_top: bool,
     pub debug_mode: bool,
     pub custom_prompts: std::collections::HashMap<String, String>,
 }
@@ -24,6 +25,7 @@ impl Default for Settings {
             model: None,
             theme: "light".into(),
             save_history: true,
+            always_on_top: false,
             debug_mode: false,
             custom_prompts: std::collections::HashMap::new(),
         }
