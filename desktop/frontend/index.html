@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>QuickAI</title>
+  <link rel="stylesheet" href="katex.min.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <div class="header">
+      <div class="header-left">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+          <path d="M13 2L4.09 12.97a1 1 0 0 0 .77 1.64H10l-1 7.39 8.91-10.97a1 1 0 0 0-.77-1.64H12l1-7.39z" fill="currentColor"/>
+        </svg>
+        <h2>QuickAI</h2>
+      </div>
+      <div class="header-actions">
+        <button id="history-btn" class="icon-btn" title="History">⏱</button>
+        <button id="settings-btn" class="icon-btn" title="Settings">⚙</button>
+      </div>
+    </div>
+
+    <div id="palette-view">
+      <div class="selection-box">
+        <div id="selected-text" class="selected-text"></div>
+        <button id="paste-btn" class="link-btn" title="Paste text manually">✏️ edit</button>
+      </div>
+
+      <div id="command-list" class="command-list"></div>
+
+      <div class="input-row">
+        <input id="custom-input" type="text" placeholder="Type a custom prompt and press Enter…" autocomplete="off">
+      </div>
+    </div>
+
+    <div id="result-view" class="hidden">
+      <div class="result-header">
+        <span id="result-title" class="result-title"></span>
+        <div class="result-actions">
+          <button id="copy-btn" class="icon-btn" title="Copy result">⧉</button>
+          <button id="back-btn" class="icon-btn" title="Back">✕</button>
+        </div>
+      </div>
+      <div id="result" class="result-content"></div>
+    </div>
+
+    <div id="history-view" class="hidden">
+      <div class="result-header">
+        <span class="result-title">History</span>
+        <div class="result-actions">
+          <button id="clear-history-btn" class="icon-btn" title="Clear all">🗑</button>
+          <button id="close-history-btn" class="icon-btn" title="Close">✕</button>
+        </div>
+      </div>
+      <div id="history-list" class="history-list"></div>
+    </div>
+
+    <div id="status" class="status hidden"></div>
+  </div>
+  <script src="marked.min.js"></script>
+  <script src="katex.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
