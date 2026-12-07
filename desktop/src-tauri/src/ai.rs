@@ -160,7 +160,7 @@ pub async fn run_command(req: AiRequest) -> Result<(String, String, String), Str
                 format!("{}/models/{}:generateContent", req.base_url, req.model),
                 json!({
                     "contents": contents,
-                    "generationConfig": { "temperature": 0.7, "maxOutputTokens": 500 }
+                    "generationConfig": { "maxOutputTokens": 4000 }
                 }),
             )
         }
@@ -168,7 +168,7 @@ pub async fn run_command(req: AiRequest) -> Result<(String, String, String), Str
             format!("{}/messages", req.base_url),
             json!({
                 "model": req.model,
-                "max_tokens": 500,
+                "max_tokens": 4000,
                 "messages": messages
             }),
         ),
@@ -177,8 +177,7 @@ pub async fn run_command(req: AiRequest) -> Result<(String, String, String), Str
             json!({
                 "model": req.model,
                 "messages": messages,
-                "temperature": 0.7,
-                "max_tokens": 500
+                "max_completion_tokens": 4000
             }),
         ),
     };
